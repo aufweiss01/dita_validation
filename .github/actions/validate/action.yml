@@ -7,7 +7,11 @@ inputs:
     required: false
     default: '.'
   root:
-    description: 'Optional: Pfad zu einer Root-Map (relativ zu pfad) fuer zusaetzliche transitive Pruefung, z.B. docs/project_content.ditamap (A) oder reuse/reusables.ditamap (B). Leer = nur Einzeldatei-Pruefung.'
+    description: 'Optional: Root-Map fuer die zusaetzliche transitive Pruefung, z.B. contents/project_content.ditamap (A) oder contents/shared_content.ditamap (B allein). Leer = nur Einzeldatei-Pruefung.'
+    required: false
+    default: ''
+  exclude:
+    description: 'Optional: Ordner, die die Einzeldatei-Schleife ueberspringt, mehrere durch Leerzeichen getrennt, z.B. contents/shared (B als Submodul in A). Die transitive Pruefung bleibt unberuehrt. Leer = nichts wird ausgeschlossen.'
     required: false
     default: ''
 
@@ -58,11 +62,16 @@ runs:
       shell: bash
       run: echo "${{ runner.temp }}/dita-ot-4.4/bin" >> "$GITHUB_PATH"
 
+    # exclude bewusst ohne Anfuehrungszeichen: mehrere Ordner
+    # werden an den Leerzeichen getrennt.
     - name: Pruefung ausfuehren
       shell: bash
       run: |
+        ARGS=(--input "${{ inputs.pfad }}")
         if [ -n "${{ inputs.root }}" ]; then
-          python ${{ github.action_path }}/validate_dita.py --input ${{ inputs.pfad }} --root ${{ inputs.root }}
-        else
-          python ${{ github.action_path }}/validate_dita.py --input ${{ inputs.pfad }}
+          ARGS+=(--root "${{ inputs.root }}")
         fi
+        if [ -n "${{ inputs.exclude }}" ]; then
+          ARGS+=(--exclude ${{ inputs.exclude }})
+        fi
+        python "${{ github.action_path }}/validate_dita.py" "${ARGS[@]}"

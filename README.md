@@ -1,158 +1,196 @@
 # dita_validation
 
-Modul C aus dem modularisierten DITA-Dokumentenmanagement
-(Konfigurationsprotokoll, Abschnitt 7 C). Prüft DITA-Content (Topics,
-Maps) gegen die passenden DTDs sowie gegen die verbindlichen
-Datei-Konventionen (DOCTYPE-Version, `xml:lang`) – kundenneutral,
-einmalig/global, für jedes Produkt verbindlich (kein `vars.USE_MODULE_X`
-nötig, anders als bei den optionalen Modulen E/F/G/H).
+Module C of the modular DITA document management (configuration
+protocol, section 7 C). Checks DITA content (topics, maps) against the
+matching DTDs and against the binding file conventions (DOCTYPE version,
+`xml:lang`). Customer-neutral, exists once, mandatory for every product
+(no `vars.USE_MODULE_X` needed, unlike the optional modules E, F, G, H
+and Q).
 
-## Wofür dieses Repo zuständig ist – und wofür nicht
+## What this repository is responsible for - and what not
 
-- **Zuständig:** DTD-Konformität und Referenz-Integrität von `.dita`-/
-  `.ditamap`-Dateien (Einzeldatei-Prüfung, optional ergänzt um eine
-  transitive Root-Map-Prüfung), Konventionsprüfung (DOCTYPE „1.3",
-  `xml:lang`), Schutz der Quelldateien vor dem Überschreiben durch
-  DITA-OT (ab v2.0.0).
-- **Nicht zuständig:** `.tbx` (Modul F), `valuelists.xml`/
-  `design-values.xml` (Module E/G/H) – Domäneneigene Dateiformate prüft
-  das jeweils zuständige Modul selbst. Linkprüfung (Modul D),
-  Metadaten-Schematron (Modul E), PDF-/HTML-Publikation (Module G/H).
+- **Responsible:** DTD conformance and reference integrity of `.dita` and
+  `.ditamap` files (single-file check, complemented by a transitive check
+  of every main map), convention check (DOCTYPE "1.3", `xml:lang`),
+  protection of the source files against being overwritten by DITA-OT
+  (from v2.0.0).
+- **Not responsible:** `.tbx` (module F), `valuelists.xml`/
+  `design-values.xml` (modules E/G/H) - each module checks its own file
+  formats. Link check (module D), metadata Schematron (module E), naming
+  (module Q), PDF/HTML publication (modules G/H).
 
-## Struktur
+## Structure
 
 ```
 dita_validation/
-├── README.md                            ← diese Datei
+├── README.md                            <- this file
 ├── .gitignore
 ├── .github/actions/validate/
-│   ├── action.yml                       ← Composite Action, von A/B aufgerufen
-│   └── validate_dita.py                 ← Dateisuche, DTD-/Referenzpruefung via DITA-OT, Konventionspruefung
-└── tests/                                ← manueller Selbsttest, kein CI-Job
-    ├── test_validate_dita.py             ← Unit-Tests (ab v2.0.0)
-    ├── valid/                            ← je ein valides Beispiel pro Typ
-    └── invalid/                          ← isoliert fehlerhafte Gegenstuecke
+│   ├── action.yml                       <- composite action, called by A/B
+│   └── validate_dita.py                 <- file search, DTD/reference check via DITA-OT, convention check
+└── tests/                               <- manual self-test, no CI job
+    ├── test_validate_dita.py            <- unit tests (from v2.0.0)
+    ├── valid/                           <- one valid example per type
+    └── invalid/                         <- faulty counterparts, one error each
 ```
 
-## Aufruf aus A oder B
+## Call from A or B
+
+The calling `validate.yml` determines the main maps itself (every
+`.ditamap` directly under `contents/`, except `contents/test.*.ditamap`)
+and passes them to `root`:
 
 ```yaml
 - uses: actions/checkout@v6
-- uses: <org>/dita_validation/.github/actions/validate@v2.0.0
+- name: Determine main maps
+  id: main-maps
+  run: ...                                  # see validate.yml of A and B
+- uses: <org>/dita_validation/.github/actions/validate@v3.0.0
   with:
-    pfad: .
-    root: contents/project_content.ditamap   # bei B allein: contents/shared_content.ditamap
-    exclude: contents/shared           # nur in A mit eingebundenem B, sonst leer
+    path: .
+    root: ${{ steps.main-maps.outputs.files }}   # e.g. "contents/operating_manual.ditamap contents/maintenance_manual.ditamap"
+    exclude: contents/shared                      # only in A with B included, otherwise empty
 ```
 
-| Input | Pflicht | Bedeutung |
+| Input | Required | Meaning |
 |---|---|---|
-| `pfad` | nein (Standard `.`) | Zu prüfender Ordner im aufrufenden Repo |
-| `root` | nein | Root-Map für die zusätzliche transitive Prüfung |
-| `exclude` | nein (ab v2.0.0) | Ordner, die die Einzeldatei-Schleife überspringt, mehrere durch Leerzeichen getrennt. Ein angegebener Ordner, der nicht existiert, ist ein Aufruffehler – in A daher nur setzen, wenn B eingebunden ist (siehe `validate.yml` von A). |
+| `path` | no (default `.`) | Folder to check in the calling repository |
+| `root` | no | Main maps for the additional transitive check, several separated by spaces. Each main map is checked on its own (from v3.0.0). A main map that does not exist is a usage error. |
+| `exclude` | no (from v2.0.0) | Folders the single-file loop skips, several separated by spaces. A given folder that does not exist is a usage error - so in A set it only if B is included (see `validate.yml` of A). |
 
-Die Versionsnummer (`@v2.0.0`) wird von der aufrufenden Pipeline explizit
-eingetragen – nie automatisch auf den neuesten Stand aktualisiert
-(Konfigurationsprotokoll Abschnitt 6). `actions/checkout` ist notwendig:
-Die Composite Action checkt das aufrufende Repo nicht automatisch aus.
+The version (`@v3.0.0`) is entered explicitly by the calling pipeline -
+never updated automatically (configuration protocol section 6).
+`actions/checkout` is necessary: the composite action does not check out
+the calling repository.
 
-## Wichtige praktische Hinweise
+**Inputs are passed as environment variables** (from v3.0.0), not as
+expressions in the script text. The names of the main maps come from
+file names in the calling repository; a file name can therefore never be
+executed as a command. `root` and `exclude` are split at spaces, so main
+map names must not contain spaces (`validate.yml` of A and B stops with
+a message in that case).
 
-**Zwei Prüfmodi, keiner ersetzt den anderen.** Die Einzeldatei-Schleife
-läuft immer und ist repo-topologie-unabhängig (findet auch Dateien, die
-in keiner Map stehen). Der optionale `root`-Parameter ergänzt eine
-transitive Prüfung ab einer Root-Map – deckt zusätzlich Fehler ab, die
-nur bei vollständiger Schlüsselraum-Auflösung sichtbar werden (z. B.
-falsche Schlüssel in `keyref`/`conkeyref`).
+## Important practical notes
 
-**Quelldateien bleiben unverändert (ab v2.0.0).** DITA-OT 4.4 schreibt
-ohne besondere Einstellung beim Prüflauf Zwischenfassungen über
-Quelldateien, die außerhalb des Ordners der geprüften Datei liegen und
-per `keydef`, `conref` oder `conkeyref` eingebunden sind. C ruft DITA-OT
-deshalb immer mit `-Dclean-preprocess.use-result-filename=false` auf.
-Zusätzlich vergleicht C Prüfsummen aller DITA-Dateien vor und nach den
-DITA-OT-Läufen; hat sich eine Datei verändert, ist das ein Fehler.
+**Two check modes, neither replaces the other.** The single-file loop
+always runs and does not depend on the repository topology (it also
+finds files that are in no map). The transitive check from each main map
+adds errors that are only visible with the complete key space of that
+map (e.g. wrong keys in `keyref`/`conkeyref`).
 
-**Bereits überschriebene Dateien werden erkannt.** Fehlt einer Datei die
-DOCTYPE-Zeile und trägt sie die Merkmale einer DITA-OT-Zwischenfassung
-(`<?workdir …?>`, `xtrf=`, `ditaarch:DITAArchVersion`), meldet C das als
-Fehler mit Wiederherstellungshinweis: `git restore <datei>`, bei Dateien
-im Submodul `shared_content` `git submodule update --force`.
+**Several main maps (from v3.0.0).** A repository A may contain several
+documents, e.g. operating and maintenance manual from shared topics.
+Each main map gets its own transitive DITA-OT run, because keys can
+differ between the maps (e.g. `document.number`). Each finding of the
+transitive check names its main map:
 
-**Hinweise statt Fehler in der Einzelprüfung (ab v2.0.0).** Zwei
-Meldungen entstehen nur, weil eine Datei einzeln als Einstieg dient, und
-blockieren dort nicht mehr (Ausgabe als `[HINWEIS]`):
+```
+[ERROR] main map contents/maintenance_manual.ditamap (Transitive): Error: ... [DOTJ046E] ...
+```
 
-- `[DOTJ046E]` – ein Topic bindet einen Baustein per `conkeyref` ein und
-  kennt einzeln geprüft den Schlüssel nicht. Gilt nur, wenn `root`
-  gesetzt ist; die transitive Prüfung meldet einen wirklich falschen
-  Schlüssel weiterhin als Fehler. Ohne `root` bleibt die Meldung ein
-  Fehler.
-- `[DOTJ036W]` – eine Unter-Map verweist auf Dateien außerhalb ihres
-  Ordners. Die transitive Prüfung meldet sie weiterhin als Warnung.
+A topic used in two maps with a wrong key in both is reported once per
+map. Measured with DITA-OT 4.4: one transitive run takes about 4 to 5 s
+(mostly the start of Java and DITA-OT), the single-file loop about 3 to
+4 s per file - an additional main map hardly changes the run time.
 
-**B in A nicht doppelt prüfen.** Mit `exclude: contents/shared`
-überspringt die Einzeldatei-Schleife in A das Submodul B; B prüft sich in
-seiner eigenen Pipeline. Die transitive Prüfung ab der Hauptmap von A
-erfasst weiterhin alles, was A aus B einbindet.
+**Source files stay unchanged (from v2.0.0).** Without a special setting
+DITA-OT 4.4 writes intermediate versions over source files that are
+outside the folder of the checked file and are included by `keydef`,
+`conref` or `conkeyref`. C therefore always calls DITA-OT with
+`-Dclean-preprocess.use-result-filename=false`. In addition, C compares
+checksums of all DITA files before and after the DITA-OT runs; a changed
+file is an error.
 
-**DITA-OTs Exit-Code ist unzuverlässig.** Real mit DITA-OT 4.4.0
-verifiziert: Bei echten DTD-Fehlern (Schweregrad `E`) meldet DITA-OT
-trotzdem „BUILD SUCCESSFUL" und liefert Exit-Code 0. Auswertung erfolgt
-stattdessen über das Message-ID-Muster `\[[A-Z]{4}\d{3}[EFW]\]` im
-Log-Text – gilt für beide Prüfmodi gleichermaßen.
+**Files that were already overwritten are detected.** If a file has no
+DOCTYPE line and carries the marks of a DITA-OT intermediate version
+(`<?workdir ...?>`, `xtrf=`, `ditaarch:DITAArchVersion`), C reports an
+error with a restore hint: `git restore <file>`, for files in the
+submodule `shared_content` `git submodule update --force`.
 
-**Kein `lxml`, keine externen Python-Abhängigkeiten.** Die
-Konventionsprüfung nutzt `xml.dom.minidom` aus der Standardbibliothek.
-`lxml.etree.DTD` wäre für die DTD-Konformität selbst ohnehin ungeeignet:
-real getestet, bricht an den echten DITA-1.3-DTDs mit „Maximum entity
-amplification factor exceeded" ab.
+**Notes instead of errors in the single-file check (from v2.0.0).** Two
+messages only appear because a file is used on its own as the entry
+point and do not block there (output as `[NOTE]`):
 
-**DITA-OT wird von diesem Modul unabhängig bereitgestellt**, kein
-gemeinsames Setup-Modul mit D–H (Konfigurationsprotokoll Abschnitt 4).
-Gecacht über `actions/cache` (Schlüssel `dita-ot-4.4.0`), nur falls nicht
-bereits über PATH verfügbar. Download, Entpacken und Cache liegen in
-`runner.temp` – nie im Arbeitsordner des aufrufenden Repos. Als
-zusätzliche Absicherung überspringt die Dateisuche jeden Ordner, der eine
-DITA-OT-Installation ist (erkennbar an `plugins/org.dita.base`), und
-nennt ihn im Log.
+- `[DOTJ046E]` - a topic includes a fragment by `conkeyref` and, checked
+  on its own, does not know the key. Applies only if `root` is set; the
+  transitive check still reports a really wrong key as an error. Without
+  `root` the message stays an error.
+- `[DOTJ036W]` - a sub-map refers to files outside its folder. The
+  transitive check still reports it as a warning.
 
-**Laufzeit steht im Log.** Am Ende jedes Laufs werden die Dauer der
-Einzeldatei-Schleife (gesamt und pro Datei) sowie ggf. der transitiven
-Prüfung ausgegeben.
+**Do not check B twice in A.** With `exclude: contents/shared` the
+single-file loop in A skips submodule B; B checks itself in its own
+pipeline. The transitive check from the main maps of A still covers
+everything A includes from B.
 
-**Einmaliger manueller Schritt, falls dieses Repo privat ist:** Unter
-„Settings → Actions → General → Access" muss der Zugriff für A/B
-freigegeben werden (Ticket DITA-037).
+**The exit code of DITA-OT is unreliable.** Verified with DITA-OT 4.4.0:
+for real DTD errors (severity `E`) DITA-OT still reports "BUILD
+SUCCESSFUL" and returns exit code 0. The evaluation therefore uses the
+message ID pattern `\[[A-Z]{4}\d{3}[EFW]\]` in the log text - for both
+check modes.
 
-**Keine `OPEN_ISSUES.md` mehr (ab v2.0.0).** Offene Punkte stehen als
-Tickets im Claude-Projekt. Eine `OPEN_ISSUES.md` aus einer früheren
-Version kann gelöscht werden: Ihre beiden Punkte sind erfasst
-(Sichtbarkeit des Repos: DITA-037; Durchlauf gegen echten A- und
-B-Content: Prüfung von DITA-011).
+**No `lxml`, no external Python dependencies.** The convention check
+uses `xml.dom.minidom` from the standard library. `lxml.etree.DTD`
+would be unsuitable for the DTD check anyway: tested with the real
+DITA 1.3 DTDs, it aborts with "Maximum entity amplification factor
+exceeded".
 
-## Versionen
+**DITA-OT is provided by this module itself**, no shared setup module
+with D to H (configuration protocol section 4). Cached with
+`actions/cache` (key `dita-ot-4.4.0`), only if it is not already on
+PATH. Download, unpacking and cache are in `runner.temp` - never in the
+working folder of the calling repository. As an additional safeguard the
+file search skips every folder that is a DITA-OT installation (marked by
+`plugins/org.dita.base`) and names it in the log.
 
-| Version | Änderung |
+**Run time is in the log.** At the end of each run the duration of the
+single-file loop (total and per file) and of the transitive check of
+each main map is printed.
+
+**One-time manual step if this repository is private:** Under
+"Settings > Actions > General > Access" access must be granted to A/B.
+The modules are meant to stay public (ticket DITA-037).
+
+**No `OPEN_ISSUES.md` (from v2.0.0).** Open points are tracked as
+tickets in the Claude project. An `OPEN_ISSUES.md` from an earlier
+version can be deleted.
+
+## Messages
+
+| Severity | Meaning |
 |---|---|
-| v2.0.0 | DITA-OT-Aufrufe mit `clean-preprocess.use-result-filename=false` (keine überschriebenen Quellen); Prüfsummenvergleich vor/nach dem Lauf; eigene Meldung für bereits überschriebene Dateien; `[DOTJ046E]` (nur mit `root`) und `[DOTJ036W]` in der Einzelprüfung als Hinweis; neuer Input `exclude`; Unit-Tests; keine `OPEN_ISSUES.md` mehr. MAJOR, weil bisher abgelehnte Topics mit `conkeyref` jetzt angenommen werden. |
-| v1.0.1 | DITA-OT wird in `runner.temp` statt im Arbeitsordner bereitgestellt; Dateisuche überspringt DITA-OT-Installationen; Laufzeitausgabe. Keine Änderung am Prüfergebnis für echten Content. |
-| v1.0.0 | Erste Version. Bekannter Fehler: prüfte DITA-OTs eigene Dateien im Arbeitsordner mit – nicht mehr verwenden. |
+| `[ERROR]` | Blocks (exit code 1): DITA-OT messages with severity E/F, convention violations, changed or already overwritten files |
+| `[WARNING]` | DITA-OT messages with severity W; do not block |
+| `[NOTE]` | Messages of the single-file check that only appear because a file is checked on its own; do not block |
 
-## Tests lokal ausführen
+Categories: `DTD/reference` (single-file check), `Transitive` (check of
+a main map), `Convention` (DOCTYPE, `xml:lang`), `Source protection`.
 
-Von der Repo-Wurzel aus, keine Installation nötig (DITA-OT muss für die
-Prüfläufe über PATH erreichbar sein):
+Exit codes: 0 no errors, 1 at least one error, 2 usage error (DITA-OT
+not found, path, main map or `exclude` folder does not exist).
+
+## Versions
+
+| Version | Change |
+|---|---|
+| v3.0.0 | Input `root` takes several main maps (separated by spaces), each is checked transitively in its own run, findings name the main map, run time per main map. Input `pfad` renamed to `path` (MAJOR: callers must change). All messages, severities (`[ERROR]`, `[WARNING]`, `[NOTE]`), categories, step names and outputs (`found`) in English. Inputs passed as environment variables. Test fixtures in English. |
+| v2.0.0 | DITA-OT calls with `clean-preprocess.use-result-filename=false` (no overwritten sources); checksum comparison before/after the run; own message for already overwritten files; `[DOTJ046E]` (only with `root`) and `[DOTJ036W]` as a note in the single-file check; new input `exclude`; unit tests; no `OPEN_ISSUES.md`. MAJOR, because topics with `conkeyref` that were rejected before are now accepted. |
+| v1.0.1 | DITA-OT is provided in `runner.temp` instead of the working folder; the file search skips DITA-OT installations; run time output. No change to the check result for real content. |
+| v1.0.0 | First version. Known error: also checked DITA-OT's own files in the working folder - do not use any more. |
+
+## Running the tests locally
+
+From the repository root, no installation needed (DITA-OT must be on
+PATH for the check runs):
 ```
-python -m unittest discover -s tests -v                                   (alle Tests "OK" erwartet)
-python .github\actions\validate\validate_dita.py --input tests\valid      (Exit-Code 0 erwartet)
-python .github\actions\validate\validate_dita.py --input tests\invalid    (Exit-Code 1 erwartet)
+python -m unittest discover -s tests -v                                   (all tests "OK" expected)
+python .github\actions\validate\validate_dita.py --input tests\valid      (exit code 0 expected)
+python .github\actions\validate\validate_dita.py --input tests\invalid    (exit code 1 expected)
 ```
 
-Die Unit-Tests prüfen die Logik ohne DITA-OT; zwei Integrationstests
-laufen nur, wenn `dita` über PATH erreichbar ist (sonst „skipped").
+The unit tests check the logic without DITA-OT; four integration tests
+only run if `dita` is on PATH (otherwise "skipped").
 
-Bewusst ein manueller Schritt, kein automatisierter CI-Job – vermeidet
-zwei `.yml`-Dateien mit unklarem Verhältnis zueinander (eine für den
-eigentlichen Aufruf durch A/B, eine nur für den Selbsttest). Ein
-einheitlicher Selbsttest vor jedem Tag ist in DITA-023 offen.
+Deliberately a manual step, no automated CI job - avoids two `.yml`
+files with an unclear relation (one for the call by A/B, one only for
+the self-test). A common self-test before every tag is open in DITA-023.

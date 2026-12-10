@@ -1,81 +1,82 @@
 #!/usr/bin/env python3
 """
-validate_dita.py - Modul C (dita_validation), Stand v2.0.0
+validate_dita.py - module C (dita_validation), version v3.0.0
 
-Prueft DITA-Content (Topics, Maps) gegen die passenden DTDs sowie gegen
-die verbindlichen Datei-Konventionen aus dem Konfigurationsprotokoll
-(Abschnitt 4): DOCTYPE-Public-ID mit Versionsangabe "1.3", xml:lang auf
-dem Wurzelelement.
+Checks DITA content (topics, maps) against the matching DTDs and against
+the binding file conventions of the configuration protocol (section 4):
+DOCTYPE public ID with version "1.3", xml:lang on the root element.
 
-Zustaendigkeit (Protokoll Abschnitt 4/7):
-  - NUR DITA-Content (.dita/.ditamap) gegen Standard-OASIS-DTDs.
-  - NICHT zustaendig fuer .tbx (Modul F) oder valuelists.xml/
-    design-values.xml (Module E/G/H) - diese Dateiendungen werden von
-    der Dateisuche gar nicht erst erfasst.
+Scope (protocol sections 4 and 7 C):
+  - ONLY DITA content (.dita/.ditamap) against the standard OASIS DTDs.
+  - NOT responsible for .tbx (module F) or valuelists.xml/
+    design-values.xml (modules E/G/H) - the file search does not
+    collect these extensions at all.
 
-Drei Pruefmechanismen (der dritte optional, ergaenzend):
-  1. DTD-Konformitaet + Referenz-Integritaet je Einzeldatei (mapref/
-     keyref/conref): Aufruf von DITA-OT (`dita -v -i ... -f dita -o ...`),
-     Log-Text gegen das dokumentierte Message-ID-Muster ausgewertet:
-       [PPPPnnnS]  P=Praefix (4 Grossbuchstaben), n=Nummer (3 Ziffern),
-                   S=Schweregrad (E/F/W/I)
-     E/F blockieren, W warnt, I wird ignoriert. Ausnahmen der
-     Einzelpruefung siehe "Einstufung" unten.
-  2. Konventionspruefung (DOCTYPE "1.3", xml:lang): nicht-validierendes
-     XML-Parsen ueber die Python-Standardbibliothek (xml.dom.minidom) -
-     kein DTD-Laden, keine externe Abhaengigkeit. (lxml.etree.DTD ist
-     fuer die echten DITA-1.3-DTDs ungeeignet: libxml2s Amplification-
-     Schutz bricht ab. DITA-OT leistet die DTD-Pruefung selbst.)
-  3. Optionale transitive Root-Pruefung (--root): validiert die gesamte
-     mapref-Kette einer Root-Map in einem Rutsch (A und A+B:
-     contents/project_content.ditamap, B allein:
-     contents/shared_content.ditamap). Faengt Referenz-/Keyref-Fehler
-     ab, die nur bei vollstaendigem Keyspace sichtbar sind. Ergaenzt,
-     ersetzt NICHT die Einzeldatei-Schleife.
+Three check mechanisms (the third optional, complementary):
+  1. DTD conformance + reference integrity per single file (mapref/
+     keyref/conref): DITA-OT call (`dita -v -i ... -f dita -o ...`),
+     log text evaluated against the documented message ID pattern:
+       [PPPPnnnS]  P=prefix (4 capital letters), n=number (3 digits),
+                   S=severity (E/F/W/I)
+     E/F block, W warns, I is ignored. Exceptions of the single-file
+     check: see "Classification" below.
+  2. Convention check (DOCTYPE "1.3", xml:lang): non-validating XML
+     parsing with the Python standard library (xml.dom.minidom) - no
+     DTD loading, no external dependency. (lxml.etree.DTD is unsuitable
+     for the real DITA 1.3 DTDs: the libxml2 amplification protection
+     aborts. DITA-OT does the DTD check itself.)
+  3. Optional transitive check (--root): checks the complete map chain
+     of one or more main maps, each in its own DITA-OT run (A and A+B:
+     every .ditamap directly under contents/, B alone:
+     contents/shared_content.ditamap; the calling validate.yml
+     determines the main maps). Catches reference and key errors that
+     are only visible with the complete key space of a main map.
+     Complements, does NOT replace the single-file loop. Every finding
+     of this check names its main map.
 
-Schutz der Quelldateien (v2.0.0, DITA-011, Protokoll Abschnitt 4):
-  - Jeder DITA-OT-Aufruf erhaelt -Dclean-preprocess.use-result-filename=false.
-    Ohne diese Einstellung schreibt DITA-OT 4.4 bei -f dita die
-    Zwischenfassung von Dateien ausserhalb des Ordners der Eingabedatei
-    (keydef, conref, conkeyref) ueber die Quelle.
-  - Pruefsummen aller gefundenen Dateien werden vor und nach den
-    DITA-OT-Laeufen verglichen. Hat sich eine Datei veraendert, ist das
-    ein FEHLER mit Hinweis zur Wiederherstellung (Sicherheitsnetz, falls
-    DITA-OT sich in einer kuenftigen Version anders verhaelt).
-  - Eine Datei, die bereits vor der Pruefung von DITA-OT ueberschrieben
-    wurde (z. B. durch einen lokalen Lauf ohne die Einstellung), wird an
-    den Merkmalen der Zwischenfassung erkannt (kein DOCTYPE, dafuer
-    <?workdir ...?>, xtrf=, ditaarch:DITAArchVersion) und mit eigener
-    Meldung und Wiederherstellungshinweis abgelehnt.
+Protection of the source files (v2.0.0, DITA-011, protocol section 4):
+  - Every DITA-OT call gets -Dclean-preprocess.use-result-filename=false.
+    Without this setting DITA-OT 4.4 writes, with -f dita, the
+    intermediate version of files outside the folder of the input file
+    (keydef, conref, conkeyref) over the source.
+  - Checksums of all found files are compared before and after the
+    DITA-OT runs. A changed file is an ERROR with a hint on how to
+    restore it (safety net in case DITA-OT behaves differently in a
+    future version).
+  - A file that was already overwritten by DITA-OT before the check
+    (e.g. by a local run without the setting) is recognised by the
+    marks of the intermediate version (no DOCTYPE, but <?workdir ...?>,
+    xtrf=, ditaarch:DITAArchVersion) and rejected with its own message
+    and a restore hint.
 
-Einstufung (v2.0.0, DITA-011) - nur in der Einzeldatei-Schleife:
-  - [DOTJ046E] (conkeyref-Schluessel unbekannt) wird zum HINWEIS, wenn
-    --root angegeben ist. Ein einzeln geprueftes Topic kennt die
-    Schluessel der Root-Map nicht; ob der Schluessel stimmt, prueft die
-    transitive Pruefung streng (dort weiterhin FEHLER). Ohne --root
-    bleibt DOTJ046E ein FEHLER.
-  - [DOTJ036W] (Datei ausserhalb des Ordners der Eingabedatei) wird zum
-    HINWEIS: Die Meldung entsteht nur, weil eine Unter-Map einzeln als
-    Einstieg dient. Die transitive Pruefung meldet sie weiterhin als
-    WARNUNG.
-  HINWEISE werden ausgegeben, blockieren aber nicht.
+Classification (v2.0.0, DITA-011) - only in the single-file loop:
+  - [DOTJ046E] (conkeyref key unknown) becomes a NOTE if --root is
+    given. A topic checked on its own does not know the keys of the
+    main map; whether the key is correct is checked strictly by the
+    transitive check (ERROR there). Without --root DOTJ046E stays an
+    ERROR.
+  - [DOTJ036W] (file outside the folder of the input file) becomes a
+    NOTE: the message only appears because a sub-map is used on its own
+    as the entry point. The transitive check still reports it as a
+    WARNING.
+  NOTES are printed but do not block.
 
-Dateisuche: Ordner, die eine DITA-OT-Installation sind (Unterordner
-plugins/org.dita.base), werden uebersprungen und im Log genannt.
-Mit --exclude angegebene Ordner (z. B. das Submodul B unter
-contents/shared in A) werden in der Einzeldatei-Schleife ebenfalls
-uebersprungen und im Log genannt; die transitive Pruefung erfasst
-deren Dateien weiterhin, soweit die Root-Map sie einbindet.
+File search: folders that are a DITA-OT installation (subfolder
+plugins/org.dita.base) are skipped and named in the log. Folders given
+with --exclude (e.g. submodule B under contents/shared in A) are also
+skipped in the single-file loop and named in the log; the transitive
+check still covers their files as far as a main map includes them.
 
-Aufruf:
-    python validate_dita.py --input <pfad> [<pfad> ...] [--root <root-map>]
-                            [--exclude <ordner> [<ordner> ...]]
-                            [--dita-ot <pfad-zu-dita>]
+Usage:
+    python validate_dita.py --input <path> [<path> ...]
+                            [--root <main-map> [<main-map> ...]]
+                            [--exclude <folder> [<folder> ...]]
+                            [--dita-ot <path-to-dita>]
 
-Exit-Code:
-    0  - keine Fehler. Warnungen und Hinweise moeglich, blockieren nicht.
-    1  - mindestens ein Fehler (E/F, Konventionsverstoss, veraenderte Datei).
-    2  - Aufruffehler (z.B. DITA-OT nicht gefunden, Pfad existiert nicht).
+Exit code:
+    0  - no errors. Warnings and notes possible, they do not block.
+    1  - at least one error (E/F, convention violation, changed file).
+    2  - usage error (e.g. DITA-OT not found, path does not exist).
 """
 
 import argparse
@@ -91,404 +92,433 @@ from pathlib import Path
 import xml.dom.minidom
 from xml.parsers.expat import ExpatError
 
-# --- Konstanten --------------------------------------------------------
+# --- Constants -----------------------------------------------------------
 
-# Dokumentierte DITA-OT-Message-ID-Konvention: 4 Grossbuchstaben-Praefix,
-# 3-stellige Nummer, Schweregrad-Buchstabe (I/W/E/F).
-MESSAGE_MUSTER = re.compile(r"\[([A-Z]{4}\d{3})([EFW])\]")
+# Documented DITA-OT message ID convention: 4 capital letters prefix,
+# 3-digit number, severity letter (I/W/E/F).
+MESSAGE_PATTERN = re.compile(r"\[([A-Z]{4}\d{3})([EFW])\]")
 
-GEFORDERTE_VERSION = "1.3"
+REQUIRED_VERSION = "1.3"
 
-# Schutz vor dem Ueberschreiben von Quelldateien (Protokoll Abschnitt 4,
-# Erkenntnisse DITA-003). Bei jedem DITA-OT-Aufruf gesetzt.
-DITA_OT_SCHUTZ = "-Dclean-preprocess.use-result-filename=false"
+# Protection against overwriting source files (protocol section 4,
+# findings DITA-003). Set on every DITA-OT call.
+DITA_OT_PROTECTION = "-Dclean-preprocess.use-result-filename=false"
 
-# Meldungen, die nur in der Einzeldatei-Schleife anders eingestuft werden.
-CONKEYREF_UNBEKANNT = "DOTJ046"   # nur mit --root -> HINWEIS
-AUSSERHALB_EINGABE = "DOTJ036"    # immer -> HINWEIS
+# Messages classified differently in the single-file loop only.
+CONKEYREF_UNKNOWN = "DOTJ046"   # only with --root -> NOTE
+OUTSIDE_INPUT = "DOTJ036"       # always -> NOTE
 
-# Merkmale einer von DITA-OT ueberschriebenen Datei (Zwischenfassung).
-ZWISCHENFASSUNG_MERKMALE = ("<?workdir", "ditaarch:DITAArchVersion", 'xtrf="')
+# Severities.
+ERROR = "ERROR"
+WARNING = "WARNING"
+NOTE = "NOTE"
 
-WIEDERHERSTELLEN = ("Wiederherstellen mit 'git restore <datei>' im Repo der Datei; "
-                    "liegt sie im Submodul shared_content: "
-                    "'git submodule update --force'.")
+# Categories of findings.
+CAT_SINGLE = "DTD/reference"
+CAT_TRANSITIVE = "Transitive"
+CAT_CONVENTION = "Convention"
+CAT_PROTECTION = "Source protection"
 
-# Bekannter Windows-Installationspfad. Nur Fallback, wenn "dita"/
-# "dita.bat" nicht ueber PATH gefunden wird und --dita-ot fehlt.
+# Marks of a file overwritten by DITA-OT (intermediate version).
+INTERMEDIATE_MARKS = ("<?workdir", "ditaarch:DITAArchVersion", 'xtrf="')
+
+RESTORE_HINT = ("Restore it with 'git restore <file>' in the repository of the "
+                "file; if it is in the submodule shared_content: "
+                "'git submodule update --force'.")
+
+# Known Windows installation path. Only a fallback if "dita"/"dita.bat"
+# is not found on PATH and --dita-ot is missing.
 DITA_OT_FALLBACK_WINDOWS = r"C:\Program Files\dita-ot\dita-ot-4.4\bin\dita.bat"
 
+# Marker of a DITA-OT installation (subfolder of the base plugin).
+DITA_OT_MARKER = Path("plugins") / "org.dita.base"
 
-# --- Datenklassen (einfach gehalten, keine externen Abhaengigkeiten) ---
 
-class Befund:
-    def __init__(self, datei, kategorie, schweregrad, meldung):
-        self.datei = datei
-        self.kategorie = kategorie      # "DTD/Referenz", "Transitiv", "Konvention", "Quellschutz"
-        self.schweregrad = schweregrad  # "FEHLER", "WARNUNG" oder "HINWEIS"
-        self.meldung = meldung
+# --- Data class (kept simple, no external dependencies) -----------------
+
+class Finding:
+    def __init__(self, file, category, severity, message):
+        self.file = file
+        self.category = category    # CAT_SINGLE, CAT_TRANSITIVE, CAT_CONVENTION, CAT_PROTECTION
+        self.severity = severity    # ERROR, WARNING or NOTE
+        self.message = message
 
     def __str__(self):
-        return f"[{self.schweregrad}] {self.datei} ({self.kategorie}): {self.meldung}"
+        if self.category == CAT_TRANSITIVE:
+            # The file of a transitive finding is always the main map.
+            return f"[{self.severity}] main map {self.file} ({self.category}): {self.message}"
+        return f"[{self.severity}] {self.file} ({self.category}): {self.message}"
 
 
-# --- Schritt 1: Dateien finden -----------------------------------------
+# --- Step 1: find files --------------------------------------------------
 
-# Kennzeichen einer DITA-OT-Installation (Unterordner des Basis-Plugins).
-DITA_OT_KENNZEICHEN = Path("plugins") / "org.dita.base"
-
-
-def _dita_ot_ordner(datei, wurzel, cache):
+def _dita_ot_folder(file, root, cache):
     """
-    Gibt den Ordner der DITA-OT-Installation zurueck, in der `datei`
-    liegt (relativ zu `wurzel` gesucht), sonst None.
+    Returns the folder of the DITA-OT installation that contains `file`
+    (searched up to `root`), otherwise None.
     """
-    ordner = datei.parent
+    folder = file.parent
     while True:
-        if ordner not in cache:
-            cache[ordner] = (ordner / DITA_OT_KENNZEICHEN).is_dir()
-        if cache[ordner]:
-            return ordner
-        if ordner == wurzel or ordner == ordner.parent:
+        if folder not in cache:
+            cache[folder] = (folder / DITA_OT_MARKER).is_dir()
+        if cache[folder]:
+            return folder
+        if folder == root or folder == folder.parent:
             return None
-        ordner = ordner.parent
+        folder = folder.parent
 
 
-def _ausgeschlossen_durch(datei, ausschluesse):
-    """Gibt den Ausschluss-Ordner zurueck, unter dem `datei` liegt, sonst None."""
-    auf = datei.resolve()
-    for ordner in ausschluesse:
-        if auf == ordner or ordner in auf.parents:
-            return ordner
+def _excluded_by(file, excludes):
+    """Returns the excluded folder that contains `file`, otherwise None."""
+    resolved = file.resolve()
+    for folder in excludes:
+        if resolved == folder or folder in resolved.parents:
+            return folder
     return None
 
 
-def find_dita_files(wurzelpfade, ausschluesse=()):
+def find_dita_files(roots, excludes=()):
     """
-    Sucht rekursiv nach .dita- und .ditamap-Dateien unterhalb der
-    uebergebenen Wurzelpfade. .git, DITA-OT-Installationen und die
-    Ordner aus `ausschluesse` werden ausgeschlossen.
+    Searches recursively for .dita and .ditamap files below the given
+    root paths. .git, DITA-OT installations and the folders in
+    `excludes` are left out.
 
-    Rueckgabe: (Dateiliste,
-                {DITA-OT-Ordner: Dateizahl},
-                {Ausschluss-Ordner: Dateizahl})
+    Returns: (file list,
+              {DITA-OT folder: number of files},
+              {excluded folder: number of files})
     """
-    ausschluesse = [Path(a).resolve() for a in ausschluesse]
-    gefunden = []
-    dita_ot_aus = {}
-    nutzer_aus = {a: 0 for a in ausschluesse}
-    kennzeichen_cache = {}
-    for wurzel in wurzelpfade:
-        wurzel = Path(wurzel)
-        if not wurzel.exists():
-            raise FileNotFoundError(f"Pfad existiert nicht: {wurzel}")
-        for muster in ("*.dita", "*.ditamap"):
-            for datei in wurzel.rglob(muster):
-                if ".git" in datei.parts:
+    excludes = [Path(e).resolve() for e in excludes]
+    found = []
+    dita_ot_skipped = {}
+    user_skipped = {e: 0 for e in excludes}
+    marker_cache = {}
+    for root in roots:
+        root = Path(root)
+        if not root.exists():
+            raise FileNotFoundError(f"Path does not exist: {root}")
+        for pattern in ("*.dita", "*.ditamap"):
+            for file in root.rglob(pattern):
+                if ".git" in file.parts:
                     continue
-                aus = _ausgeschlossen_durch(datei, ausschluesse)
-                if aus is not None:
-                    nutzer_aus[aus] += 1
+                excluded = _excluded_by(file, excludes)
+                if excluded is not None:
+                    user_skipped[excluded] += 1
                     continue
-                dita_ot = _dita_ot_ordner(datei, wurzel, kennzeichen_cache)
+                dita_ot = _dita_ot_folder(file, root, marker_cache)
                 if dita_ot is not None:
-                    dita_ot_aus[dita_ot] = dita_ot_aus.get(dita_ot, 0) + 1
+                    dita_ot_skipped[dita_ot] = dita_ot_skipped.get(dita_ot, 0) + 1
                     continue
-                gefunden.append(datei)
-    gesehen = set()
-    eindeutig = []
-    for datei in gefunden:
-        auf = datei.resolve()
-        if auf not in gesehen:
-            gesehen.add(auf)
-            eindeutig.append(datei)
-    return eindeutig, dita_ot_aus, nutzer_aus
+                found.append(file)
+    seen = set()
+    unique = []
+    for file in found:
+        resolved = file.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            unique.append(file)
+    return unique, dita_ot_skipped, user_skipped
 
 
-# --- Schritt 2: DTD-Konformitaet + Referenz-Integritaet (DITA-OT) ------
+# --- Step 2: DTD conformance + reference integrity (DITA-OT) ------------
 
-def dita_ot_ausfuehrbare_finden(explizit_angegeben):
-    if explizit_angegeben:
-        pfad = Path(explizit_angegeben)
-        if pfad.exists():
-            return str(pfad)
-        raise FileNotFoundError(f"--dita-ot Pfad nicht gefunden: {pfad}")
+def find_dita_ot_executable(explicit):
+    if explicit:
+        path = Path(explicit)
+        if path.exists():
+            return str(path)
+        raise FileNotFoundError(f"--dita-ot path not found: {path}")
 
     for name in ("dita", "dita.bat"):
-        gefunden = shutil.which(name)
-        if gefunden:
-            return gefunden
+        found = shutil.which(name)
+        if found:
+            return found
 
     fallback = Path(DITA_OT_FALLBACK_WINDOWS)
     if fallback.exists():
         return str(fallback)
 
     raise FileNotFoundError(
-        "DITA-OT nicht gefunden (weder ueber PATH noch am bekannten "
-        f"Fallback-Pfad '{DITA_OT_FALLBACK_WINDOWS}'). Bitte --dita-ot "
-        "explizit angeben."
+        "DITA-OT not found (neither on PATH nor at the known fallback path "
+        f"'{DITA_OT_FALLBACK_WINDOWS}'). Please pass --dita-ot explicitly."
     )
 
 
-def dita_ot_befehl(dita_ot_pfad, eingabe, ausgabe_ordner):
-    """Befehlszeile fuer einen DITA-OT-Lauf (einheitlich fuer beide Modi)."""
-    return [dita_ot_pfad, "-v", "-i", str(eingabe), "-f", "dita",
-            "-o", str(ausgabe_ordner), DITA_OT_SCHUTZ]
+def dita_ot_command(dita_ot_path, input_file, output_folder):
+    """Command line for a DITA-OT run (the same for both modes)."""
+    return [dita_ot_path, "-v", "-i", str(input_file), "-f", "dita",
+            "-o", str(output_folder), DITA_OT_PROTECTION]
 
 
-def einstufen(message_id, schwere, einzelpruefung, root_gesetzt):
+def classify(message_id, severity, single_file, root_given):
     """
-    Liefert "FEHLER", "WARNUNG", "HINWEIS" oder None (ignorieren) fuer
-    eine DITA-OT-Meldung. Ausnahmen gelten nur in der Einzelpruefung.
+    Returns ERROR, WARNING, NOTE or None (ignore) for a DITA-OT message.
+    Exceptions apply only in the single-file check.
     """
-    if einzelpruefung:
-        if message_id == CONKEYREF_UNBEKANNT and root_gesetzt:
-            return "HINWEIS"
-        if message_id == AUSSERHALB_EINGABE:
-            return "HINWEIS"
-    if schwere in ("E", "F"):
-        return "FEHLER"
-    if schwere == "W":
-        return "WARNUNG"
+    if single_file:
+        if message_id == CONKEYREF_UNKNOWN and root_given:
+            return NOTE
+        if message_id == OUTSIDE_INPUT:
+            return NOTE
+    if severity in ("E", "F"):
+        return ERROR
+    if severity == "W":
+        return WARNING
     return None
 
 
-def log_auswerten(log_text, datei, kategorie, einzelpruefung, root_gesetzt):
-    """Wertet den DITA-OT-Log nach Message-IDs aus (je Zeile, ohne Dubletten)."""
-    befunde = []
-    gesehen = set()
-    for zeile in log_text.splitlines():
-        for message_id, schwere in MESSAGE_MUSTER.findall(zeile):
-            stufe = einstufen(message_id, schwere, einzelpruefung, root_gesetzt)
-            if stufe is None:
+def parse_log(log_text, file, category, single_file, root_given):
+    """Evaluates the DITA-OT log by message IDs (per line, without duplicates)."""
+    findings = []
+    seen = set()
+    for line in log_text.splitlines():
+        for message_id, severity in MESSAGE_PATTERN.findall(line):
+            level = classify(message_id, severity, single_file, root_given)
+            if level is None:
                 continue
-            meldung = zeile.strip()
-            if stufe == "HINWEIS" and message_id == CONKEYREF_UNBEKANNT:
-                meldung += (" -- Einzelpruefung kennt die Schluessel der Root-Map "
-                            "nicht; geprueft wird der Schluessel in der transitiven "
-                            "Pruefung.")
-            elif stufe == "HINWEIS" and message_id == AUSSERHALB_EINGABE:
-                meldung += (" -- entsteht nur, weil die Datei einzeln als Einstieg "
-                            "dient.")
-            schluessel = (stufe, meldung)
-            if schluessel in gesehen:
+            message = line.strip()
+            if level == NOTE and message_id == CONKEYREF_UNKNOWN:
+                message += (" -- the single-file check does not know the keys of "
+                            "the main map; the key is checked in the transitive "
+                            "check.")
+            elif level == NOTE and message_id == OUTSIDE_INPUT:
+                message += (" -- only appears because the file is used on its own "
+                            "as the entry point.")
+            key = (level, message)
+            if key in seen:
                 continue
-            gesehen.add(schluessel)
-            befunde.append(Befund(datei, kategorie, stufe, meldung))
-    return befunde
+            seen.add(key)
+            findings.append(Finding(file, category, level, message))
+    return findings
 
 
-def _dita_ot_lauf(eingabe, dita_ot_pfad, ausgabe_ordner, timeout, kategorie,
-                  einzelpruefung, root_gesetzt):
+def _dita_ot_run(input_file, dita_ot_path, output_folder, timeout, category,
+                 single_file, root_given):
     try:
-        ergebnis = subprocess.run(
-            dita_ot_befehl(dita_ot_pfad, eingabe, ausgabe_ordner),
+        result = subprocess.run(
+            dita_ot_command(dita_ot_path, input_file, output_folder),
             capture_output=True, text=True, timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        return [Befund(eingabe, kategorie, "FEHLER",
-                       f"DITA-OT-Aufruf nach {timeout}s abgebrochen (Timeout).")]
-    log_text = (ergebnis.stdout or "") + (ergebnis.stderr or "")
-    return log_auswerten(log_text, eingabe, kategorie, einzelpruefung, root_gesetzt)
+        return [Finding(input_file, category, ERROR,
+                        f"DITA-OT call aborted after {timeout} s (timeout).")]
+    log_text = (result.stdout or "") + (result.stderr or "")
+    return parse_log(log_text, input_file, category, single_file, root_given)
 
 
-def check_dtd(datei, dita_ot_pfad, temp_basis, root_gesetzt=False):
-    """Einzeldatei-Pruefung ueber DITA-OT (Mechanismus 1)."""
-    ausgabe_ordner = Path(temp_basis) / f"out_{abs(hash(str(datei)))}"
-    return _dita_ot_lauf(datei, dita_ot_pfad, ausgabe_ordner, 120,
-                         "DTD/Referenz", True, root_gesetzt)
+def check_dtd(file, dita_ot_path, temp_base, root_given=False):
+    """Single-file check with DITA-OT (mechanism 1)."""
+    output_folder = Path(temp_base) / f"out_{abs(hash(str(file)))}"
+    return _dita_ot_run(file, dita_ot_path, output_folder, 120,
+                        CAT_SINGLE, True, root_given)
 
 
-def check_transitive(root_datei, dita_ot_pfad, temp_basis):
+def check_transitive(main_map, dita_ot_path, temp_base, index=0):
     """
-    Transitive Pruefung ab der Root-Map (Mechanismus 3). Streng: keine
-    Ausnahmen bei der Einstufung. Auch hier liefert DITA-OT bei E-Befunden
-    Exit-Code 0 - massgeblich ist allein die Log-Auswertung.
+    Transitive check from one main map (mechanism 3). Strict: no
+    exceptions in the classification. Here too DITA-OT returns exit code
+    0 for E findings - only the log evaluation counts. Each main map
+    gets its own output folder (`index`).
     """
-    ausgabe_ordner = Path(temp_basis) / "transitiv_out"
-    return _dita_ot_lauf(root_datei, dita_ot_pfad, ausgabe_ordner, 180,
-                         "Transitiv", False, True)
+    output_folder = Path(temp_base) / f"transitive_out_{index}"
+    return _dita_ot_run(main_map, dita_ot_path, output_folder, 180,
+                        CAT_TRANSITIVE, False, True)
 
 
-# --- Quellschutz: Pruefsummen vorher/nachher ---------------------------
+# --- Source protection: checksums before/after ---------------------------
 
-def pruefsummen(dateien):
-    summen = {}
-    for datei in dateien:
+def checksums(files):
+    sums = {}
+    for file in files:
         try:
-            summen[datei] = hashlib.sha256(Path(datei).read_bytes()).hexdigest()
+            sums[file] = hashlib.sha256(Path(file).read_bytes()).hexdigest()
         except OSError:
-            summen[datei] = None
-    return summen
+            sums[file] = None
+    return sums
 
 
-def check_unveraendert(vorher, nachher):
-    befunde = []
-    for datei, summe in vorher.items():
-        if nachher.get(datei) != summe:
-            befunde.append(Befund(datei, "Quellschutz", "FEHLER",
-                                  "Datei wurde waehrend der Pruefung veraendert "
-                                  "(vermutlich von DITA-OT ueberschrieben). "
-                                  + WIEDERHERSTELLEN))
-    return befunde
+def check_unchanged(before, after):
+    findings = []
+    for file, checksum in before.items():
+        if after.get(file) != checksum:
+            findings.append(Finding(file, CAT_PROTECTION, ERROR,
+                                    "File was changed during the check "
+                                    "(probably overwritten by DITA-OT). "
+                                    + RESTORE_HINT))
+    return findings
 
 
-# --- Schritt 3: Konventionspruefung ------------------------------------
+# --- Step 3: convention check --------------------------------------------
 
-def ist_zwischenfassung(datei):
-    """True, wenn die Datei die Merkmale einer DITA-OT-Zwischenfassung traegt."""
+def is_intermediate_file(file):
+    """True if the file carries the marks of a DITA-OT intermediate version."""
     try:
-        kopf = Path(datei).read_text(encoding="utf-8", errors="replace")[:8000]
+        head = Path(file).read_text(encoding="utf-8", errors="replace")[:8000]
     except OSError:
         return False
-    return any(merkmal in kopf for merkmal in ZWISCHENFASSUNG_MERKMALE)
+    return any(mark in head for mark in INTERMEDIATE_MARKS)
 
 
-def check_doctype_version(datei):
-    """Prueft, ob die DOCTYPE-Public-ID die Versionsangabe '1.3' enthaelt."""
+def check_doctype_version(file):
+    """Checks whether the DOCTYPE public ID contains the version '1.3'."""
     try:
-        dok = xml.dom.minidom.parse(str(datei))
+        doc = xml.dom.minidom.parse(str(file))
     except ExpatError as e:
-        return [Befund(datei, "Konvention", "FEHLER",
-                        f"Datei nicht als XML lesbar: {e}")]
+        return [Finding(file, CAT_CONVENTION, ERROR,
+                        f"File cannot be read as XML: {e}")]
 
-    doctype = dok.doctype
+    doctype = doc.doctype
     public_id = doctype.publicId if doctype else None
     if not public_id:
-        if ist_zwischenfassung(datei):
-            return [Befund(datei, "Quellschutz", "FEHLER",
-                           "Kein DOCTYPE - die Datei ist eine von DITA-OT "
-                           "erzeugte Zwischenfassung, die Quelle wurde "
-                           "vermutlich von einem DITA-OT-Lauf ohne "
-                           "clean-preprocess.use-result-filename=false "
-                           "ueberschrieben. " + WIEDERHERSTELLEN)]
-        return [Befund(datei, "Konvention", "FEHLER",
-                        "Kein DOCTYPE mit Public-ID gefunden.")]
-    if GEFORDERTE_VERSION not in public_id:
-        return [Befund(datei, "Konvention", "FEHLER",
-                        f"DOCTYPE-Public-ID ohne Versionsangabe '{GEFORDERTE_VERSION}': "
+        if is_intermediate_file(file):
+            return [Finding(file, CAT_PROTECTION, ERROR,
+                            "No DOCTYPE - the file is an intermediate version "
+                            "created by DITA-OT; the source was probably "
+                            "overwritten by a DITA-OT run without "
+                            "clean-preprocess.use-result-filename=false. "
+                            + RESTORE_HINT)]
+        return [Finding(file, CAT_CONVENTION, ERROR,
+                        "No DOCTYPE with a public ID found.")]
+    if REQUIRED_VERSION not in public_id:
+        return [Finding(file, CAT_CONVENTION, ERROR,
+                        f"DOCTYPE public ID without version '{REQUIRED_VERSION}': "
                         f"'{public_id}'")]
     return []
 
 
-def check_xml_lang(datei):
-    """Prueft, ob xml:lang am Wurzelelement gesetzt ist."""
+def check_xml_lang(file):
+    """Checks whether xml:lang is set on the root element."""
     try:
-        dok = xml.dom.minidom.parse(str(datei))
+        doc = xml.dom.minidom.parse(str(file))
     except ExpatError:
-        return []  # bereits von check_doctype_version gemeldet
+        return []  # already reported by check_doctype_version
 
-    wurzel = dok.documentElement
-    lang = wurzel.getAttribute("xml:lang")
-    if not lang:
-        return [Befund(datei, "Konvention", "FEHLER",
-                        "xml:lang fehlt am Wurzelelement.")]
+    root = doc.documentElement
+    if not root.getAttribute("xml:lang"):
+        return [Finding(file, CAT_CONVENTION, ERROR,
+                        "xml:lang is missing on the root element.")]
     return []
 
 
-# --- Orchestrierung ------------------------------------------------------
+# --- Orchestration --------------------------------------------------------
+
+def _unique(paths):
+    """Removes duplicates (same file), keeps the order."""
+    seen = set()
+    result = []
+    for path in paths:
+        resolved = Path(path).resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            result.append(Path(path))
+    return result
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Modul C - DTD- und Konventionspruefung fuer DITA-Content."
+        description="Module C - DTD and convention check for DITA content."
     )
     parser.add_argument("--input", nargs="+", required=True,
-                         help="Ein oder mehrere Repo-Wurzelpfade (A allein, A+B, oder B allein).")
+                        help="One or more repository root paths (A alone, A+B or B alone).")
     parser.add_argument("--dita-ot", default=None,
-                         help="Expliziter Pfad zu dita/dita.bat. Sonst: PATH, dann bekannter Fallback.")
-    parser.add_argument("--root", default=None,
-                         help="Optional: Root-Map fuer die zusaetzliche transitive Pruefung "
-                              "(A: contents/project_content.ditamap, B allein: "
-                              "contents/shared_content.ditamap).")
+                        help="Explicit path to dita/dita.bat. Otherwise PATH, then a known fallback.")
+    parser.add_argument("--root", nargs="+", action="extend", default=[],
+                        help="Optional: one or more main maps for the additional transitive "
+                             "check, each checked on its own (A: every .ditamap directly "
+                             "under contents/, B alone: contents/shared_content.ditamap).")
     parser.add_argument("--exclude", nargs="*", default=[],
-                         help="Optional: Ordner, die die Einzeldatei-Schleife ueberspringt "
-                              "(z. B. contents/shared in A). Die transitive Pruefung "
-                              "bleibt davon unberuehrt.")
+                        help="Optional: folders the single-file loop skips "
+                             "(e.g. contents/shared in A). The transitive check "
+                             "is not affected.")
     args = parser.parse_args(argv)
 
     try:
-        dita_ot_pfad = dita_ot_ausfuehrbare_finden(args.dita_ot)
+        dita_ot_path = find_dita_ot_executable(args.dita_ot)
     except FileNotFoundError as e:
-        print(f"FEHLER: {e}", file=sys.stderr)
+        print(f"ERROR: {e}", file=sys.stderr)
         return 2
 
-    for ordner in args.exclude:
-        if not Path(ordner).is_dir():
-            print(f"FEHLER: --exclude Ordner nicht gefunden: {ordner}", file=sys.stderr)
+    for folder in args.exclude:
+        if not Path(folder).is_dir():
+            print(f"ERROR: --exclude folder not found: {folder}", file=sys.stderr)
             return 2
 
-    root_pfad = None
-    if args.root:
-        root_pfad = Path(args.root)
-        if not root_pfad.exists():
-            print(f"FEHLER: --root Pfad nicht gefunden: {root_pfad}", file=sys.stderr)
-            return 2
+    main_maps = _unique(args.root)
+    missing = [m for m in main_maps if not m.is_file()]
+    if missing:
+        for m in missing:
+            print(f"ERROR: --root main map not found: {m}", file=sys.stderr)
+        return 2
 
     try:
-        dateien, dita_ot_aus, nutzer_aus = find_dita_files(args.input, args.exclude)
+        files, dita_ot_skipped, user_skipped = find_dita_files(args.input, args.exclude)
     except FileNotFoundError as e:
-        print(f"FEHLER: {e}", file=sys.stderr)
+        print(f"ERROR: {e}", file=sys.stderr)
         return 2
 
-    for ordner, anzahl in dita_ot_aus.items():
-        print(f"HINWEIS: DITA-OT-Installation uebersprungen: {ordner} "
-              f"({anzahl} .dita/.ditamap-Datei(en) nicht geprueft)")
-    for ordner, anzahl in nutzer_aus.items():
-        print(f"HINWEIS: Ordner in der Einzeldatei-Schleife uebersprungen (--exclude): "
-              f"{ordner} ({anzahl} .dita/.ditamap-Datei(en))")
+    for folder, count in dita_ot_skipped.items():
+        print(f"NOTE: DITA-OT installation skipped: {folder} "
+              f"({count} .dita/.ditamap file(s) not checked)")
+    for folder, count in user_skipped.items():
+        print(f"NOTE: folder skipped in the single-file loop (--exclude): "
+              f"{folder} ({count} .dita/.ditamap file(s))")
+    if main_maps:
+        print(f"Main maps for the transitive check ({len(main_maps)}): "
+              + ", ".join(str(m) for m in main_maps))
 
-    if not dateien and root_pfad is None:
-        print("Keine .dita/.ditamap-Dateien gefunden.")
+    if not files and not main_maps:
+        print("No .dita/.ditamap files found.")
         return 0
 
-    alle_befunde = []
-    # Zuerst die Konventionspruefung: erkennt Dateien, die schon VOR
-    # diesem Lauf ueberschrieben waren.
-    for datei in dateien:
-        alle_befunde.extend(check_doctype_version(datei))
-        alle_befunde.extend(check_xml_lang(datei))
+    all_findings = []
+    # Convention check first: detects files that were already
+    # overwritten BEFORE this run.
+    for file in files:
+        all_findings.extend(check_doctype_version(file))
+        all_findings.extend(check_xml_lang(file))
 
-    # Pruefsummen ueber alle DITA-Dateien unter --input (auch die
-    # ausgeschlossenen, denn DITA-OT liest sie ueber Verweise mit).
-    alle_quellen = [d for w in args.input for m in ("*.dita", "*.ditamap")
-                    for d in Path(w).rglob(m) if ".git" not in d.parts]
-    vorher = pruefsummen(alle_quellen)
+    # Checksums of all DITA files under --input (also the excluded ones,
+    # because DITA-OT reads them through references).
+    all_sources = [f for r in args.input for p in ("*.dita", "*.ditamap")
+                   for f in Path(r).rglob(p) if ".git" not in f.parts]
+    before = checksums(all_sources)
 
-    dauer_transitiv = None
-    with tempfile.TemporaryDirectory(prefix="dita_validation_") as temp_basis:
+    transitive_times = []
+    with tempfile.TemporaryDirectory(prefix="dita_validation_") as temp_base:
         start = time.monotonic()
-        for datei in dateien:
-            alle_befunde.extend(check_dtd(datei, dita_ot_pfad, temp_basis,
-                                          root_gesetzt=root_pfad is not None))
-        dauer_einzeln = time.monotonic() - start
+        for file in files:
+            all_findings.extend(check_dtd(file, dita_ot_path, temp_base,
+                                          root_given=bool(main_maps)))
+        single_time = time.monotonic() - start
 
-        if root_pfad is not None:
+        for index, main_map in enumerate(main_maps):
             start = time.monotonic()
-            alle_befunde.extend(check_transitive(root_pfad, dita_ot_pfad, temp_basis))
-            dauer_transitiv = time.monotonic() - start
+            all_findings.extend(check_transitive(main_map, dita_ot_path,
+                                                 temp_base, index))
+            transitive_times.append((main_map, time.monotonic() - start))
 
-    alle_befunde.extend(check_unveraendert(vorher, pruefsummen(alle_quellen)))
+    all_findings.extend(check_unchanged(before, checksums(all_sources)))
 
-    fehler = [b for b in alle_befunde if b.schweregrad == "FEHLER"]
-    warnungen = [b for b in alle_befunde if b.schweregrad == "WARNUNG"]
-    hinweise = [b for b in alle_befunde if b.schweregrad == "HINWEIS"]
+    errors = [f for f in all_findings if f.severity == ERROR]
+    warnings = [f for f in all_findings if f.severity == WARNING]
+    notes = [f for f in all_findings if f.severity == NOTE]
 
-    print(f"\nGeprueft: {len(dateien)} Datei(en) einzeln"
-          + (f", transitiv ab {root_pfad}" if root_pfad is not None else ""))
-    print(f"Fehler:   {len(fehler)}")
-    print(f"Warnungen: {len(warnungen)}")
-    print(f"Hinweise: {len(hinweise)} (blockieren nicht)")
-    if dateien:
-        print(f"Laufzeit Einzeldatei-Schleife: {dauer_einzeln:.1f} s "
-              f"({dauer_einzeln / len(dateien):.1f} s pro Datei)")
-    if dauer_transitiv is not None:
-        print(f"Laufzeit transitive Pruefung:  {dauer_transitiv:.1f} s")
+    print(f"\nChecked: {len(files)} file(s) individually")
+    if main_maps:
+        print(f"Checked transitively: {len(main_maps)} main map(s)")
+    print(f"Errors:   {len(errors)}")
+    print(f"Warnings: {len(warnings)}")
+    print(f"Notes:    {len(notes)} (do not block)")
+    if files:
+        print(f"Runtime single-file loop: {single_time:.1f} s "
+              f"({single_time / len(files):.1f} s per file)")
+    for main_map, duration in transitive_times:
+        print(f"Runtime transitive check {main_map}: {duration:.1f} s")
     print()
 
-    for b in fehler + warnungen + hinweise:
-        print(b)
+    for f in errors + warnings + notes:
+        print(f)
 
-    return 1 if fehler else 0
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE task PUBLIC "-//OASIS//DTD DITA Task//EN" "task.dtd">
-<task id="t_invalid" xml:lang="de-DE">
-  <title>Fehlerhaft</title>
+<task id="t_invalid" xml:lang="en-US">
+  <title>Invalid</title>
   <taskbody>
     <steps>
-      <step><cmd>Platzhaltertext.</cmd></step>
+      <step><cmd>Placeholder text.</cmd></step>
     </steps>
   </taskbody>
 </task>

@@ -1,17 +1,17 @@
-name: 'DITA-Validierung'
-description: 'Prueft DITA-Content (Topics, Maps) gegen die passenden DTDs sowie gegen die verbindlichen Datei-Konventionen (DOCTYPE-Version, xml:lang).'
+name: 'DITA validation'
+description: 'Checks DITA content (topics, maps) against the matching DTDs and the binding file conventions (DOCTYPE version, xml:lang). Each main map is also checked transitively.'
 
 inputs:
-  pfad:
-    description: 'Zu pruefender Pfad im aufrufenden Repository (A- oder B-Content)'
+  path:
+    description: 'Path to check in the calling repository (content of A or B)'
     required: false
     default: '.'
   root:
-    description: 'Optional: Root-Map fuer die zusaetzliche transitive Pruefung, z.B. contents/project_content.ditamap (A) oder contents/shared_content.ditamap (B allein). Leer = nur Einzeldatei-Pruefung.'
+    description: 'Optional: main maps for the additional transitive check, several separated by spaces, e.g. contents/project_content.ditamap (A) or contents/shared_content.ditamap (B alone). Each main map is checked on its own. Empty = single-file check only.'
     required: false
     default: ''
   exclude:
-    description: 'Optional: Ordner, die die Einzeldatei-Schleife ueberspringt, mehrere durch Leerzeichen getrennt, z.B. contents/shared (B als Submodul in A). Die transitive Pruefung bleibt unberuehrt. Leer = nichts wird ausgeschlossen.'
+    description: 'Optional: folders the single-file loop skips, several separated by spaces, e.g. contents/shared (B as a submodule in A). The transitive check is not affected. Empty = nothing is excluded.'
     required: false
     default: ''
 
@@ -22,56 +22,63 @@ runs:
       with:
         python-version: '3.14'
 
-    - name: Pruefen, ob DITA-OT bereits auf PATH verfuegbar ist
+    - name: Check whether DITA-OT is already on PATH
       id: dita-check
       shell: bash
       run: |
         if command -v dita >/dev/null 2>&1; then
-          echo "gefunden=true" >> "$GITHUB_OUTPUT"
+          echo "found=true" >> "$GITHUB_OUTPUT"
         else
-          echo "gefunden=false" >> "$GITHUB_OUTPUT"
+          echo "found=false" >> "$GITHUB_OUTPUT"
         fi
 
-    - name: DITA-OT-Cache wiederherstellen (nur falls nicht bereits vorhanden)
-      if: steps.dita-check.outputs.gefunden != 'true'
+    - name: Restore DITA-OT cache (only if not already present)
+      if: steps.dita-check.outputs.found != 'true'
       id: dita-ot-cache
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/dita-ot-4.4
         key: dita-ot-4.4.0
 
-    - name: DITA-OT herunterladen (nur bei Cache-Fehltreffer)
-      if: steps.dita-check.outputs.gefunden != 'true' && steps.dita-ot-cache.outputs.cache-hit != 'true'
+    - name: Download DITA-OT (only on a cache miss)
+      if: steps.dita-check.outputs.found != 'true' && steps.dita-ot-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         curl -sL -o "$RUNNER_TEMP/dita-ot.zip" https://github.com/dita-ot/dita-ot/releases/download/4.4/dita-ot-4.4.zip
         unzip -q "$RUNNER_TEMP/dita-ot.zip" -d "$RUNNER_TEMP"
         rm "$RUNNER_TEMP/dita-ot.zip"
 
-    # Sofort speichern, nicht erst am Jobende: actions/cache speichert
-    # sonst nur bei erfolgreichem Job (bei Pruefbefunden also nie).
-    - name: DITA-OT-Cache speichern (nur nach frischem Download)
-      if: steps.dita-check.outputs.gefunden != 'true' && steps.dita-ot-cache.outputs.cache-hit != 'true'
+    # Save at once, not at the end of the job: actions/cache otherwise
+    # saves only after a successful job (never if there are findings).
+    - name: Save DITA-OT cache (only after a fresh download)
+      if: steps.dita-check.outputs.found != 'true' && steps.dita-ot-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:
         path: ${{ runner.temp }}/dita-ot-4.4
         key: dita-ot-4.4.0
 
-    - name: Bereitgestelltes DITA-OT zu PATH hinzufuegen
-      if: steps.dita-check.outputs.gefunden != 'true'
+    - name: Add the provided DITA-OT to PATH
+      if: steps.dita-check.outputs.found != 'true'
       shell: bash
-      run: echo "${{ runner.temp }}/dita-ot-4.4/bin" >> "$GITHUB_PATH"
+      run: echo "$RUNNER_TEMP/dita-ot-4.4/bin" >> "$GITHUB_PATH"
 
-    # exclude bewusst ohne Anfuehrungszeichen: mehrere Ordner
-    # werden an den Leerzeichen getrennt.
-    - name: Pruefung ausfuehren
+    # Inputs only via env, never as expressions in the script text: the
+    # names of the main maps come from file names in the calling
+    # repository. root and exclude are split at spaces.
+    - name: Run check
       shell: bash
+      env:
+        CHECK_PATH: ${{ inputs.path }}
+        CHECK_ROOT: ${{ inputs.root }}
+        CHECK_EXCLUDE: ${{ inputs.exclude }}
       run: |
-        ARGS=(--input "${{ inputs.pfad }}")
-        if [ -n "${{ inputs.root }}" ]; then
-          ARGS+=(--root "${{ inputs.root }}")
+        ARGS=(--input "$CHECK_PATH")
+        read -r -a ROOTS <<< "$CHECK_ROOT"
+        if [ "${#ROOTS[@]}" -gt 0 ]; then
+          ARGS+=(--root "${ROOTS[@]}")
         fi
-        if [ -n "${{ inputs.exclude }}" ]; then
-          ARGS+=(--exclude ${{ inputs.exclude }})
+        read -r -a EXCLUDES <<< "$CHECK_EXCLUDE"
+        if [ "${#EXCLUDES[@]}" -gt 0 ]; then
+          ARGS+=(--exclude "${EXCLUDES[@]}")
         fi
-        python "${{ github.action_path }}/validate_dita.py" "${ARGS[@]}"
+        python "$GITHUB_ACTION_PATH/validate_dita.py" "${ARGS[@]}"
